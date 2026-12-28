@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Data Analyst</title>
+<style>
+:root{color-scheme:light dark;--bg:#f3f6f8;--ink:#14232e;--line:#b9c7d0;--accent:#0b6e75}
+@media(prefers-color-scheme:dark){:root{--bg:#10202a;--ink:#e6eef2;--line:#3a5362;--accent:#5cc8c4}}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif;max-width:720px;margin:40px auto;padding:0 16px}
+input,button{font:inherit;padding:10px;border:1px solid var(--line);border-radius:6px;background:transparent;color:inherit}
+button{border-color:var(--accent);color:var(--accent);font-weight:600;cursor:pointer}
+#q{width:min(100%,480px)}
+.wrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th,td{border-bottom:1px solid var(--line);padding:8px;text-align:left}
+pre{white-space:pre-wrap;color:var(--accent)}
+</style>
+<h1>Ask your spreadsheet</h1>
+<p><input type="file" id="file" accept=".csv"></p>
+<p id="info">Choose a CSV file to start.</p>
+<p><input id="q" placeholder="Which month had the highest sales?"> <button id="go">Ask</button></p>
+<div class="wrap"><table id="out"></table></div>
+<pre id="sql"></pre>
+<script>
+const $ = id => document.getElementById(id);
+async function send(url, options) {
+  const res = await fetch(url, options), body = await res.json();
+  if (!res.ok) throw new Error(typeof body.detail === "string" ? body.detail : "Check your input");
+  return body;
+}
+$("file").onchange = async () => {
+  const form = new FormData();
+  form.append("file", $("file").files[0]);
+  try {
+    const d = await send("/upload", {method: "POST", body: form});
+    $("info").textContent = `${d.rows} rows loaded. Columns: ${d.columns.join(", ")}`;
+  } catch (e) { $("info").textContent = e.message; }
+};
+$("go").onclick = async () => {
+  $("out").replaceChildren();
+  $("sql").textContent = "Thinking…";
+  try {
+    const d = await send("/ask", {method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({question: $("q").value})});
+    [d.columns, ...d.rows].forEach((row, i) => {
+      const tr = $("out").insertRow();
+      row.forEach(v => {
+        const cell = document.createElement(i ? "td" : "th");
+        cell.textContent = v;
+        tr.append(cell);
+      });
+    });
+    $("sql").textContent = "";
+  } catch (e) { $("sql").textContent = e.message; }
+};
+$("q").onkeydown = e => { if (e.key === "Enter") $("go").click(); };
+</script>
+</html>
